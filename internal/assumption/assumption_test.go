@@ -23,6 +23,25 @@ func TestAssumptionStateTransitions(t *testing.T) {
 	}
 }
 
+// TestAssumptionSameStateIdempotent 验证相同状态迁移被视为合法（幂等），
+// 与 Site/Run 状态机一致：重复 Approve/Deprecate 不应被错误拒绝。
+func TestAssumptionSameStateIdempotent(t *testing.T) {
+	states := []model.AssumptionState{
+		model.AssumptionDraft,
+		model.AssumptionFittable,
+		model.AssumptionViolated,
+		model.AssumptionApproved,
+		model.AssumptionDeprecated,
+	}
+	for _, st := range states {
+		a := &model.Assumption{State: st}
+		if !a.CanTransitionTo(st) {
+			t.Fatalf("state %s -> same should be allowed (idempotent)", st)
+		}
+	}
+}
+
+
 func TestSeverityRank(t *testing.T) {
 	if model.SeverityRank(model.CheckViolation) <= model.SeverityRank(model.CheckWarning) {
 		t.Fatalf("violation must rank above warning")

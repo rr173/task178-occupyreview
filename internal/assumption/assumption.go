@@ -83,10 +83,15 @@ func (s *Service) Deprecate(ctx context.Context, id string) (*model.Assumption, 
 }
 
 // transition 执行一次合法状态迁移。
+// 相同状态视为幂等 no-op：直接返回当前假设，不写库、不刷新 UpdatedAt，
+// 因此重复 Approve/Deprecate 不会产生副作用。
 func (s *Service) transition(ctx context.Context, id string, next model.AssumptionState) (*model.Assumption, error) {
 	a, err := s.store.GetAssumption(id)
 	if err != nil {
 		return nil, err
+	}
+	if a.State == next {
+		return a, nil
 	}
 	if !a.CanTransitionTo(next) {
 		return nil, model.ErrStateTransition(a.State, next)

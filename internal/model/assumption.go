@@ -55,9 +55,11 @@ var AssumptionStateTransitions = map[AssumptionState][]AssumptionState{
 }
 
 // CanTransitionTo 判断假设状态迁移是否合法。
+// 相同状态视为合法迁移（幂等），与 Site/Run 状态机保持一致，
+// 使重复调用 Approve/Deprecate 不会被错误拒绝。
 func (a *Assumption) CanTransitionTo(next AssumptionState) bool {
 	if a.State == next {
-		return false
+		return true
 	}
 	for _, allowed := range AssumptionStateTransitions[a.State] {
 		if allowed == next {
