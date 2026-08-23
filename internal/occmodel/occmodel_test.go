@@ -98,3 +98,33 @@ func TestBootstrapSEDeterministic(t *testing.T) {
 		t.Fatalf("bootstrap not deterministic: (%v,%v) vs (%v,%v)", se1a, se2a, se1b, se2b)
 	}
 }
+
+func TestCompareRoundsNegativeDeltaSymmetrically(t *testing.T) {
+	// delta_psi = other.Psi - base.Psi 在为负时也必须按对称四舍五入保留 4 位小数。
+	// 旧实现用 int64 截断（向零舍入），会把 -0.56789 错误地截成 -0.5678。
+	base := &Result{Psi: 0.8, P: 0.5}
+	other := &Result{Psi: 0.23211, P: 0.43221} // delta_psi=-0.56789, delta_p=-0.06779
+	got := Compare(base, other, "r1", "r2", 0, 0)
+
+	cases := []struct {
+		key  string
+		want float64
+	}{
+		{"delta_psi", -0.5679},
+		{"delta_p", -0.0678},
+		{"base_psi", 0.8},
+		{"other_psi", 0.2321},
+		{"base_p", 0.5},
+		{"other_p", 0.4322},
+	}
+	for _, c := range cases {
+		g, ok := got[c.key].(float64)
+		if !ok {
+			t.Fatalf("%s not float64: %v", c.key, got[c.key])
+		}
+		if math.Abs(g-c.want) > 1e-9 {
+			t.Errorf("%s = %v, want %v (symmetric rounding)", c.key, g, c.want)
+		}
+	}
+}
+
