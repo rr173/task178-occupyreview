@@ -53,8 +53,18 @@ func (s *Site) Validate() error {
 	if s.TargetRounds < 1 {
 		return fmt.Errorf("%w: target_rounds must be >= 1", ErrInvalidField)
 	}
-	if s.SeasonStart != "" && s.SeasonEnd != "" && s.SeasonStart >= s.SeasonEnd {
-		return fmt.Errorf("%w: season_start must not be after season_end", ErrInvalidField)
+	// 季节窗口按月-日循环比较、忽略年份，允许跨年窗口
+	// （如冬季 11-01..02-28，start 的月-日可晚于 end 的月-日）。
+	// 这里只校验两端日期格式合法；窗口区间语义在判断函数中处理。
+	if s.SeasonStart != "" {
+		if _, err := time.Parse("2006-01-02", s.SeasonStart); err != nil {
+			return fmt.Errorf("%w: season_start must be YYYY-MM-DD", ErrInvalidField)
+		}
+	}
+	if s.SeasonEnd != "" {
+		if _, err := time.Parse("2006-01-02", s.SeasonEnd); err != nil {
+			return fmt.Errorf("%w: season_end must be YYYY-MM-DD", ErrInvalidField)
+		}
 	}
 	if s.BoundaryArea < 0 {
 		return fmt.Errorf("%w: boundary_area must be >= 0", ErrInvalidField)

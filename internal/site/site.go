@@ -168,19 +168,51 @@ func (s *Service) Stats(ctx context.Context) (map[model.SiteState]int, error) {
 }
 
 // ValidateSeasonWindow 判断日期是否落在样地季节窗口内。
+// 窗口按月-日循环比较、忽略年份，因此支持跨年季节窗口
+// （如冬季 11-01..02-28，start 的月-日可晚于 end 的月-日）。
+// 边界语义：排除 start 当日、包含 end 当日，与历史行为一致。
 func ValidateSeasonWindow(site *model.Site, date string) error {
 	if site.SeasonStart == "" || site.SeasonEnd == "" {
 		return nil // 未配置窗口不检查
 	}
-	d, err := time.Parse("2006-01-02", date)
+	ok, err := dateInSeasonWindow(date, site.SeasonStart, site.SeasonEnd)
 	if err != nil {
-		return fmt.Errorf("%w: date %s", model.ErrInvalidField, date)
+		return err
 	}
-	start, _ := time.Parse("2006-01-02", site.SeasonStart)
-	end, _ := time.Parse("2006-01-02", site.SeasonEnd)
-	if !d.After(start) || d.After(end) {
+	if !ok {
 		return fmt.Errorf("%w: visit date %s outside season window %s..%s",
 			model.ErrInvalidField, date, site.SeasonStart, site.SeasonEnd)
 	}
 	return nil
+}
+
+// dateInSeasonWindow 判断 date 是否落在 start..end 季节窗口内。
+// 三者均为 YYYY-MM-DD；比较按年内日序（YearDay）进行，忽略年份，
+// 使同一自然年的循环窗口每年生效。start 的月-日可晚于 end 的月-日，
+// 表示跨年窗口（start..年末 ∪ 年初..end）。
+func dateInSeasonWindow(date, start, end string) (bool, error) {
+	d, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return false, fmt.Errorf("%w: date %s", model.ErrInvalidField, date)
+	}
+	s, err := time.Parse("2006-01-02", start)
+	if err != nil {
+		return false, fmt.Errorf("%w: season_start %s", model.ErrInvalidField, start)
+	}
+	e, err := time.Parse("2006-01-02", end)
+	if err != nil {
+		return false, fmt.Errorf("%w: season_end %s", model.ErrInvalidField, end)
+	}
+	dy, sy, ey := d.YearDay(), s.YearDay(), e.YearDay()
+	switch {
+	case sy < ey:
+		// 同年窗口：排除 start、包含 end。
+		return dy > sy && dy <= ey, nil
+	case sy > ey:
+		// 跨年窗口：start..年末 ∪ 年初..end。
+		return dy > sy || dy <= ey, nil
+	default:
+		// start 与 end 同日：窗口覆盖全年。
+		return true, nil
+	}
 }
