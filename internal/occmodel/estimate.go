@@ -44,9 +44,12 @@ func Estimate(hist []Hist) (*Result, error) {
 	}
 
 	psi0, p0 := gridInit(hist)
-	psi, p, iters := coordinateAscent(hist, psi0, p0, 200)
-	psi, p = polish(hist, psi, p)
-	ll := logLik(hist, psi, p)
+	psi, p, iters, caConv := coordinateAscent(hist, psi0, p0, 200)
+	psi, p, ll := polish(hist, psi, p)
+	// 收敛标记如实反映优化状态：最终估计点须通过对数似然的局部极大值
+	// 校验（邻域内无可提升超过容差的点）。仅凭坐标上升提前停步不足为据，
+	// 细化后再做独立的 isLocalMax 校验，确保 Converged 不被虚报。
+	converged := caConv && isLocalMax(hist, psi, p)
 
 	psiSE := numericalSE(hist, psi, p, true)
 	pSE := numericalSE(hist, psi, p, false)
@@ -57,7 +60,7 @@ func Estimate(hist []Hist) (*Result, error) {
 		P:          p,
 		PSE:        pSE,
 		LogLik:     ll,
-		Converged:  false,
+		Converged:  converged,
 		Iterations: iters,
 		NSites:     len(hist),
 		NVisits:    visits,

@@ -98,3 +98,33 @@ func TestBootstrapSEDeterministic(t *testing.T) {
 		t.Fatalf("bootstrap not deterministic: (%v,%v) vs (%v,%v)", se1a, se2a, se1b, se2b)
 	}
 }
+
+// TestEstimateConvergedReflectsOptimization 验证收敛标记如实反映优化状态，
+// 而非被硬编码为 true。对良态数据应报告收敛；isLocalMax 必须拒绝非极大值点，
+// 从而保证 Converged 不会在优化未真正稳定时被虚报。
+func TestEstimateConvergedReflectsOptimization(t *testing.T) {
+	// 良态数据：MLE 清晰，收敛标记应为 true。
+	hist := []Hist{{K: 5, D: 3}, {K: 5, D: 2}, {K: 5, D: 0}, {K: 5, D: 1}, {K: 5, D: 4}, {K: 5, D: 0}}
+	res, err := Estimate(hist)
+	if err != nil {
+		t.Fatalf("estimate: %v", err)
+	}
+	if !res.Converged {
+		t.Errorf("well-posed fit should report converged=true, got false (psi=%.4f p=%.4f)", res.Psi, res.P)
+	}
+
+	// 极大值点应通过局部极大校验。
+	if !isLocalMax(hist, res.Psi, res.P) {
+		t.Errorf("MLE point failed isLocalMax despite converged=true (psi=%.4f p=%.4f)", res.Psi, res.P)
+	}
+
+	// 远离极大值的点不应通过校验：似然可沿某方向明显提升。
+	if isLocalMax(hist, 0.5, 0.5) {
+		// 仅当该点恰好也是局部极大时才放过；用更明确的偏离点。
+		llMLE := logLik(hist, res.Psi, res.P)
+		llFar := logLik(hist, math.Max(0.01, res.Psi-0.3), math.Max(0.01, res.P-0.3))
+		if llMLE > llFar {
+			t.Errorf("isLocalMax accepted a non-maximum point; isLocalMax must reject points where likelihood can still improve")
+		}
+	}
+}

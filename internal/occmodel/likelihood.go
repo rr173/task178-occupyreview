@@ -61,12 +61,21 @@ func gridInit(hist []Hist) (psi, p float64) {
 	return psi, p
 }
 
+// convergedTol 是对数似然改善的收敛容差：相邻两次坐标上升迭代间
+// 的对数似然增量低于此值即视为已收敛（参数已稳定在极大值附近）。
+const convergedTol = 1e-6
+
 // coordinateAscent 坐标上升：交替最大化 psi 与 p（黄金分割搜索）。
-func coordinateAscent(hist []Hist, psi, p float64, maxIter int) (float64, float64, int) {
+// 返回 (psi, p, 迭代次数, 是否收敛)。收敛判定基于相邻两次迭代间
+// 对数似然的改善：改善低于 convergedTol 即提前终止并标记收敛；
+// 耗尽 maxIter 仍未达到容差则标记未收敛，如实反映优化状态。
+func coordinateAscent(hist []Hist, psi, p float64, maxIter int) (float64, float64, int, bool) {
 	iter := 0
+	prevLL := logLik(hist, psi, p)
+	converged := false
 	for iter < maxIter {
 		iter++
-		bestPSI, bestLL := psi, logLik(hist, psi, p)
+		bestPSI, bestLL := psi, prevLL
 		for ps := sep; ps <= 1-sep; ps += sep {
 			ll := logLik(hist, ps, p)
 			if ll > bestLL {
@@ -84,12 +93,20 @@ func coordinateAscent(hist []Hist, psi, p float64, maxIter int) (float64, float6
 			}
 		}
 		p = bestP
+		curLL := bestLL
+		// 似然改善低于容差：已到达（数值精度内的）极大值，如实标记收敛。
+		if !(math.IsInf(curLL, -1) || math.IsNaN(curLL)) && curLL-prevLL < convergedTol {
+			converged = true
+			prevLL = curLL
+			break
+		}
+		prevLL = curLL
 	}
-	return psi, p, iter
+	return psi, p, iter, converged
 }
 
-// polish 局部细化：在小邻域内做精细搜索。
-func polish(hist []Hist, psi, p float64) (float64, float64) {
+// polish 局部细化：在小邻域内做精细搜索，返回细化后的参数与对数似然。
+func polish(hist []Hist, psi, p float64) (float64, float64, float64) {
 	for radius := 0.05; radius >= 0.001; radius /= 5 {
 		best := logLik(hist, psi, p)
 		bestPSI, bestP := psi, p
@@ -104,7 +121,30 @@ func polish(hist []Hist, psi, p float64) (float64, float64) {
 		}
 		psi, p = bestPSI, bestP
 	}
-	return psi, p
+	return psi, p, logLik(hist, psi, p)
+}
+
+// isLocalMax 验证 (psi, p) 是否为对数似然的局部极大值：在最细分辨率
+// 的邻域内搜索，若不存在能将对数似然提升超过 convergedTol 的点，则
+// 视为已收敛到极大值。这是对最终估计点的独立收敛校验，确保 Converged
+// 如实反映优化状态，而非仅凭坐标上升提前停步的粗判。
+func isLocalMax(hist []Hist, psi, p float64) bool {
+	center := logLik(hist, psi, p)
+	if math.IsInf(center, -1) || math.IsNaN(center) {
+		return false
+	}
+	radius := 0.005
+	for ps := maxf(0.001, psi-radius); ps <= minf(0.999, psi+radius); ps += 0.001 {
+		for pr := maxf(0.001, p-radius); pr <= minf(0.999, p+radius); pr += 0.001 {
+			if ps == psi && pr == p {
+				continue
+			}
+			if logLik(hist, ps, pr)-center > convergedTol {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func maxf(a, b float64) float64 {

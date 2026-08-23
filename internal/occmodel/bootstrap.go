@@ -22,8 +22,8 @@ func BootstrapSE(hist []Hist, psi, p float64, seed int64, nRuns int) (psiSE, pSE
 			sample = append(sample, hist[rng.Intn(n)])
 		}
 		psiB, pB := gridInit(sample)
-		psiB, pB, _ = coordinateAscent(sample, psiB, pB, 100)
-		psiB, pB = polish(sample, psiB, pB)
+		psiB, pB, _, _ = coordinateAscent(sample, psiB, pB, 100)
+		psiB, pB, _ = polish(sample, psiB, pB)
 		if psiB <= 0 || psiB >= 1 || pB <= 0 || pB >= 1 {
 			continue
 		}
