@@ -76,7 +76,9 @@ func (s *Service) FitPipeline(ctx context.Context, runID string) (string, error)
 	}
 	res, err := occmodel.Estimate(hist)
 	if err != nil {
-		return "", err
+		// 非法直方图（detections > visits 等）属不一致输入数据，
+		// 包装为领域错误以便 HTTP 层映射为 4xx 而非 500。
+		return "", fmt.Errorf("%w: %v", model.ErrInsufficientData, err)
 	}
 	psiSE, pSE := occmodel.BootstrapSE(hist, res.Psi, res.P, run.Seed, 200)
 	res.PsiSE = psiSE

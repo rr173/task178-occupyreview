@@ -19,8 +19,14 @@ type Hist struct {
 //
 //	若 d > 0: ln(psi * p^d * (1-p)^(K-d))
 //	若 d = 0: ln(psi * (1-p)^K + (1-psi))
+//
+// 非法直方图（d > K 或负值）直接判为对数似然负无穷，绝不进入 (1-p)^(K-d)
+// 的负幂分支——detections 超过 visits 的数据不可能由任何参数产生。
 func logLikSingle(h Hist, psi, p float64) float64 {
 	if psi <= 0 || psi >= 1 || p <= 0 || p >= 1 {
+		return math.Inf(-1)
+	}
+	if h.K < 0 || h.D < 0 || h.D > h.K {
 		return math.Inf(-1)
 	}
 	if h.D > 0 {

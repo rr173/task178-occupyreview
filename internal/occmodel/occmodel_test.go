@@ -1,6 +1,7 @@
 package occmodel
 
 import (
+	"errors"
 	"math"
 	"math/rand"
 	"testing"
@@ -63,6 +64,37 @@ func TestEstimateInsufficient(t *testing.T) {
 	}
 	if _, err := Estimate([]Hist{{K: 2, D: 0}, {K: 2, D: 0}}); err == nil {
 		t.Fatalf("expected error for zero detections")
+	}
+}
+
+func TestEstimateRejectsInvalidHistogram(t *testing.T) {
+	// detections > visits 是非法直方图：单次访视至多产生一次检测。
+	// 拟合入口必须拒绝，而非让 (1-p)^(K-d) 对负幂求值产生无意义估计。
+	for _, tc := range []struct {
+		name string
+		hist []Hist
+	}{
+		{"D>K", []Hist{{SiteID: "A", K: 2, D: 3}, {SiteID: "B", K: 2, D: 1}}},
+		{"negative K", []Hist{{SiteID: "A", K: -1, D: 0}, {SiteID: "B", K: 2, D: 1}}},
+		{"negative D", []Hist{{SiteID: "A", K: 2, D: -1}, {SiteID: "B", K: 2, D: 1}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Estimate(tc.hist)
+			if err == nil {
+				t.Fatalf("expected error for invalid histogram %v", tc.hist)
+			}
+			if !errors.Is(err, ErrInvalidHist) {
+				t.Fatalf("expected ErrInvalidHist, got %v", err)
+			}
+		})
+	}
+}
+
+func TestLogLikSingleRejectsInvalidHistogram(t *testing.T) {
+	// 非法直方图直接判负无穷，绝不进入负幂分支给出有限的垃圾值。
+	bad := Hist{K: 2, D: 3}
+	if got := logLikSingle(bad, 0.5, 0.4); !math.IsInf(got, -1) {
+		t.Fatalf("logLikSingle(D>K) = %v, want -Inf", got)
 	}
 }
 

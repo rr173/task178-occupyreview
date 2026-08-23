@@ -24,9 +24,18 @@ type Result struct {
 // 1. 网格搜索初始化；2. 坐标上升；3. 局部细化；
 // 4. 数值 Hessian 求标准误。
 // 输入至少需要 2 个样地且 1 个样地有检测，否则返回 ErrInsufficientData。
+// 每个样地的直方图还必须满足 0 <= D <= K：单次访视至多产生一次检测，
+// detections > visits 是非法直方图，会让似然项 (1-p)^(K-d) 对负幂求值，
+// 给出无意义且无法察觉的估计。此类不一致数据在拟合入口即被拒绝。
 func Estimate(hist []Hist) (*Result, error) {
 	if len(hist) < 2 {
 		return nil, fmt.Errorf("%w: at least 2 sites required, got %d", ErrInsufficient, len(hist))
+	}
+	for _, h := range hist {
+		if h.K < 0 || h.D < 0 || h.D > h.K {
+			return nil, fmt.Errorf("%w: site %s has K=%d D=%d (require 0 <= D <= K)",
+				ErrInvalidHist, h.SiteID, h.K, h.D)
+		}
 	}
 	detected := 0
 	visits := 0
@@ -96,3 +105,7 @@ func numericalSE(hist []Hist, psi, p float64, forPsi bool) float64 {
 
 // ErrInsufficient 数据不足以拟合模型。
 var ErrInsufficient = fmt.Errorf("insufficient data for occupancy model")
+
+// ErrInvalidHist 直方图非法：单样地的 detections 超过 visits，
+// 或访视数/检测数为负。此类数据无法进入似然，应在拟合入口拒绝。
+var ErrInvalidHist = fmt.Errorf("invalid detection histogram")
