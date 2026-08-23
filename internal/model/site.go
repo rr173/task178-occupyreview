@@ -71,9 +71,10 @@ var SiteStateTransitions = map[SiteState][]SiteState{
 }
 
 // CanTransitionTo 判断样地状态迁移是否合法。
+// 相同状态视为合法（幂等），与 ModelRun/Assumption 一致，避免重复迁移被错误拒绝。
 func (s *Site) CanTransitionTo(next SiteState) bool {
 	if s.State == next {
-		return false
+		return true
 	}
 	for _, allowed := range SiteStateTransitions[s.State] {
 		if allowed == next {
