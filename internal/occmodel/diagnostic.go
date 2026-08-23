@@ -91,7 +91,9 @@ func BuildDiagnostics(hist []Hist, r *Result) (*Diagnostics, error) {
 		return nil, fmt.Errorf("nil fit result")
 	}
 	d := &Diagnostics{Psi: r.Psi, P: r.P, Items: make([]DiagnosticItem, 0, len(hist))}
-	sort.Slice(hist, func(i, j int) bool { return hist[i].SiteID > hist[j].SiteID })
+	// 接口与模型输出均按 site_id 稳定升序排列：用 SliceStable 保留等价项的原始相对顺序，
+	// 避免非稳定排序导致样地诊断顺序在不同运行/重启间漂移。
+	sort.SliceStable(hist, func(i, j int) bool { return hist[i].SiteID < hist[j].SiteID })
 	for _, h := range hist {
 		rate := 0.0
 		if h.K > 0 {

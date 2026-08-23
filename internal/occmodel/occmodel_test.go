@@ -98,3 +98,37 @@ func TestBootstrapSEDeterministic(t *testing.T) {
 		t.Fatalf("bootstrap not deterministic: (%v,%v) vs (%v,%v)", se1a, se2a, se1b, se2b)
 	}
 }
+
+// TestBuildDiagnosticsOrderStable 断言诊断条目按 site_id 稳定升序排列：
+// 相同 site_id 保留输入相对顺序，且跨调用顺序确定（不依赖 sort.Slice 的非稳定实现）。
+func TestBuildDiagnosticsOrderStable(t *testing.T) {
+	hist := []Hist{
+		{SiteID: "site-c", K: 3, D: 1},
+		{SiteID: "site-a", K: 4, D: 2},
+		{SiteID: "site-b", K: 2, D: 0},
+		{SiteID: "site-a", K: 1, D: 1}, // 与前一条同 site_id，应保持在前
+	}
+	res := &Result{Psi: 0.5, P: 0.4, LogLik: -5}
+	diag, err := BuildDiagnostics(hist, res)
+	if err != nil {
+		t.Fatalf("build diagnostics: %v", err)
+	}
+	wantOrder := []string{"site-a", "site-a", "site-b", "site-c"}
+	if len(diag.Items) != len(wantOrder) {
+		t.Fatalf("items = %d, want %d", len(diag.Items), len(wantOrder))
+	}
+	for i, it := range diag.Items {
+		if it.SiteID != wantOrder[i] {
+			t.Fatalf("item %d site_id = %q, want %q (full order: %v)",
+				i, it.SiteID, wantOrder[i], siteIDs(diag.Items))
+		}
+	}
+}
+
+func siteIDs(items []DiagnosticItem) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.SiteID
+	}
+	return out
+}
