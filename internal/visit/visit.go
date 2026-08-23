@@ -41,16 +41,17 @@ func NewService(st Store) *Service {
 	return &Service{store: st, now: time.Now}
 }
 
-// Fingerprint 计算访视幂等指纹：样地+轮次+计划日期+观察者+检测结果。
-// 相同指纹重复导入被跳过，保证幂等。
-func Fingerprint(siteID string, round int, plannedDate, observerID string, result model.DetectionResult) string {
-	key := (&model.Visit{SiteID: siteID, Round: round, PlannedDate: plannedDate, ObserverID: observerID, Result: result}).FingerprintKey()
+// Fingerprint 计算访视幂等指纹：样地+轮次+观测日期（或计划日期）+观察者+检测结果。
+// 日期取实际观测日期，未观测时退回计划日期，避免修正观测日期后的记录被
+// 错误地与原始计划记录判定为重复而幂等跳过。
+func Fingerprint(siteID string, round int, observedAt, plannedDate, observerID string, result model.DetectionResult) string {
+	key := (&model.Visit{SiteID: siteID, Round: round, PlannedDate: plannedDate, ObservedAt: observedAt, ObserverID: observerID, Result: result}).FingerprintKey()
 	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])
 }
 
 func FingerprintForVisit(v *model.Visit) string {
-	return Fingerprint(v.SiteID, v.Round, v.PlannedDate, v.ObserverID, v.Result)
+	return Fingerprint(v.SiteID, v.Round, v.ObservedAt, v.PlannedDate, v.ObserverID, v.Result)
 }
 
 // Create 创建一条访视；样地必须存在且未封存；同一轮次禁止自相矛盾的检测。
@@ -74,7 +75,7 @@ func (s *Service) Create(ctx context.Context, v *model.Visit, effort *model.Effo
 		v.State = v.EffectiveState()
 	}
 	if v.Fingerprint == "" {
-		v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.PlannedDate, v.ObserverID, v.Result)
+		v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.ObservedAt, v.PlannedDate, v.ObserverID, v.Result)
 	}
 	v.CreatedAt = s.now().UTC()
 	if err := s.store.CreateVisit(v); err != nil {
@@ -132,7 +133,7 @@ func (s *Service) Import(ctx context.Context, source string, items []ImportItem)
 			ev.Rejected++
 			continue
 		}
-		v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.PlannedDate, v.ObserverID, v.Result)
+		v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.ObservedAt, v.PlannedDate, v.ObserverID, v.Result)
 		if _, err := s.store.GetVisitByFingerprint(v.Fingerprint); err == nil {
 			ev.Skipped++
 			continue
@@ -191,7 +192,7 @@ func (s *Service) CompleteVisit(ctx context.Context, id, observedAt string, resu
 	}
 	v.Result = result
 	v.State = v.EffectiveState()
-	v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.PlannedDate, v.ObserverID, v.Result)
+	v.Fingerprint = Fingerprint(v.SiteID, v.Round, v.ObservedAt, v.PlannedDate, v.ObserverID, v.Result)
 	if err := s.store.UpdateVisit(v); err != nil {
 		return nil, err
 	}

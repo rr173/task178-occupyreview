@@ -41,8 +41,16 @@ type Visit struct {
 }
 
 // FingerprintKey returns the canonical identity fields for idempotent import.
+// The date component is the actual observed date when available, falling back
+// to the planned date only for visits not yet observed. This ensures records
+// whose observation date was corrected away from the plan are not wrongly
+// deduplicated against the original plan.
 func (v *Visit) FingerprintKey() string {
-	return fmt.Sprintf("%s|%d|%s|%s|%d", v.SiteID, v.Round, v.PlannedDate, strings.TrimSpace(v.ObserverID), int(v.Result))
+	date := v.ObservedAt
+	if date == "" {
+		date = v.PlannedDate
+	}
+	return fmt.Sprintf("%s|%d|%s|%s|%d", v.SiteID, v.Round, date, strings.TrimSpace(v.ObserverID), int(v.Result))
 }
 
 // IsDetected 判断该访视是否检测到目标物种。
