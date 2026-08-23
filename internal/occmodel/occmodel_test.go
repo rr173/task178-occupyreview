@@ -97,4 +97,21 @@ func TestBootstrapSEDeterministic(t *testing.T) {
 	if se1a != se1b || se2a != se2b {
 		t.Fatalf("bootstrap not deterministic: (%v,%v) vs (%v,%v)", se1a, se2a, se1b, se2b)
 	}
+	// 可识别数据应产生非零标准误：旧实现因弃样本逻辑错误恒返回 0。
+	if se1a <= 0 || se2a <= 0 {
+		t.Fatalf("expected nonzero SE for identifiable data, got psiSE=%v pSE=%v", se1a, se2a)
+	}
+	// 标准误应在合理量级内（< 1，参数空间宽度）。
+	if se1a >= 1 || se2a >= 1 {
+		t.Fatalf("SE out of range: psiSE=%v pSE=%v", se1a, se2a)
+	}
+}
+
+func TestBootstrapSEUnidentifiable(t *testing.T) {
+	// 全零检测：psi 不可识别，bootstrap 无有效重复样本 -> 回退为 0。
+	degen := []Hist{{K: 5, D: 0}, {K: 5, D: 0}}
+	psiSE, pSE := BootstrapSE(degen, 0.5, 0.5, 1, 20)
+	if psiSE != 0 || pSE != 0 {
+		t.Fatalf("unidentifiable bootstrap should fall back to 0, got (%v,%v)", psiSE, pSE)
+	}
 }
