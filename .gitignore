@@ -1,0 +1,7 @@
+# 运行时数据库（重启可重建，不入基线）
+*.db
+*.db-wal
+*.db-shm
+
+# 构建产物
+/occupyreview
